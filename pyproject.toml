@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "changeimpact"
+version = "0.1.0"
+description = "Phase 1 repository mining for ChangeImpact"
+requires-python = ">=3.11,<3.14"
+dependencies = ["GitPython>=3.1,<4", "pandas>=2.1,<3", "numpy>=1.26,<3", "tqdm>=4.66,<5", "networkx>=3.2,<4", "pyvis>=0.3.2,<1"]
+
+[project.scripts]
+changeimpact = "changeimpact.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

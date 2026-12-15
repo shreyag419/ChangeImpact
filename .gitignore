@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+data/repositories/*
+!data/repositories/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+data/filtered/*
+!data/filtered/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+artifacts/graphs/
+.ipynb_checkpoints/

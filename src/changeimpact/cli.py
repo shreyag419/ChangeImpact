@@ -23,6 +23,7 @@ def parse_args() -> argparse.Namespace:
     mine.add_argument("--artifacts-dir", type=Path, default=Path("artifacts"))
     mine.add_argument("--config", type=Path, help="Optional JSON configuration")
     mine.add_argument("--max-commits", type=int, help="Optional newest-commit limit, useful for smoke tests")
+    mine.add_argument("--cache-dir", type=Path, default=Path("data/cache"), help="Versioned per-commit resume cache")
     mine.add_argument("--verbose", action="store_true")
     graph = subparsers.add_parser("graphs", help="construct Phase 2 temporal dependency and co-change graphs")
     graph.add_argument("--repository", required=True, help="Repository key, for example flask or requests")
@@ -36,11 +37,18 @@ def parse_args() -> argparse.Namespace:
     graph.add_argument("--visualize", action="store_true", help="Also generate optional PyVis HTML")
     graph.add_argument("--focus", nargs="*", help="Optional file paths around which to limit visualization")
     graph.add_argument("--neighborhood-depth", type=int, default=1)
+    audit = subparsers.add_parser("readiness", help="generate descriptive audit and chronological split manifest")
+    audit.add_argument("--data-dir", type=Path, default=Path("data"))
+    audit.add_argument("--artifacts-dir", type=Path, default=Path("artifacts/readiness"))
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    if args.command == "readiness":
+        from .readiness import create_reports
+        create_reports(args.data_dir, args.artifacts_dir)
+        return 0
     if args.command == "graphs":
         return graph_main(args)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -51,7 +59,7 @@ def main() -> int:
     all_commits, all_files = [], []
     for name in args.repositories:
         checkout = clone_repository(name, config.repositories[name], args.repos_dir)
-        commits, files = mine_repository(name, checkout, config, max_commits=args.max_commits)
+        commits, files = mine_repository(name, checkout, config, max_commits=args.max_commits, cache_dir=args.cache_dir)
         all_commits.extend(commits)
         all_files.extend(files)
     commits_frame, files_frame = frames(all_commits, all_files)
@@ -68,7 +76,7 @@ def graph_main(args: argparse.Namespace) -> int:
     from git import Repo
 
     from .graphs import (build_cochange_graph, combined_graph, export_graphs, graph_metrics,
-                         historical_changes, resolve_snapshot)
+                         historical_changes, resolve_snapshot, restrict_to_ancestry)
     from .static_analysis import build_dependency_graph
     from .visualization import write_visualization
 
@@ -94,8 +102,7 @@ def graph_main(args: argparse.Namespace) -> int:
     dependency, issues = build_dependency_graph(repo, snapshot)
     # A timestamp alone cannot establish ancestry: unrelated branches may have
     # earlier commit dates. Restrict history to commits reachable from snapshot.
-    ancestors = {commit.hexsha for commit in repo.iter_commits(snapshot)}
-    repository_changes = repository_changes.loc[repository_changes["commit_hash"].isin(ancestors)]
+    repository_changes = restrict_to_ancestry(repo, snapshot, repository_changes)
     changes = historical_changes(repository_changes, cutoff_timestamp, target, set(dependency))
     cochange = build_cochange_graph(changes, set(dependency))
     combined = combined_graph(dependency, cochange)

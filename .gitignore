@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .coverage
 data/repositories/*
+data/cache/
 !data/repositories/.gitkeep
 data/raw/*
 !data/raw/.gitkeep

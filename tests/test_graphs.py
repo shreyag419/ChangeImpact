@@ -8,6 +8,24 @@ from changeimpact.graphs import (build_cochange_graph, combined_graph, export_gr
 from changeimpact.static_analysis import build_dependency_graph
 
 
+def test_divergent_branch_and_merge_ancestry(tmp_path):
+    from changeimpact.graphs import restrict_to_ancestry
+    repo = Repo.init(tmp_path / "branches")
+    root = _commit(repo, {"a.py": "a=1\n"}, "root")
+    branch = repo.create_head("side")
+    main = _commit(repo, {"b.py": "b=1\n"}, "main")
+    repo.head.reference = branch
+    repo.head.reset(index=True, working_tree=True)
+    side = _commit(repo, {"c.py": "c=1\n"}, "side")
+    merge = repo.index.commit("merge", parent_commits=(main, side))
+    rows = pd.DataFrame(_rows(root.hexsha, "2024-01-01T00:00:00Z", ["a.py"]) +
+                        _rows(main.hexsha, "2025-01-01T00:00:00Z", ["b.py"]) +
+                        _rows(side.hexsha, "2020-01-01T00:00:00Z", ["c.py"]) +
+                        _rows(merge.hexsha, "2019-01-01T00:00:00Z", ["a.py"]))
+    assert set(restrict_to_ancestry(repo, main.hexsha, rows).commit_hash) == {root.hexsha, main.hexsha}
+    assert set(restrict_to_ancestry(repo, merge.hexsha, rows).commit_hash) == {root.hexsha, main.hexsha, side.hexsha, merge.hexsha}
+
+
 def _commit(repo: Repo, changes: dict[str, str], message: str):
     for name, content in changes.items():
         path = Path(repo.working_tree_dir) / name

@@ -33,6 +33,15 @@ Use `--repos-dir` to place full-history clones elsewhere, and `--config path\to\
 
 For a quick smoke run over an existing full-history clone, use `--max-commits 25`. This limits extraction only; cloning is always full-history.
 
+For Phase 2.5, run the following from the project root after setting up the Python 3.11 virtual environment above. This requests up to 625 commits per repository, or 5,000 total before filtering. A per-commit, configuration- and schema-versioned cache in `data/cache` allows the same command to resume after interruption. CSVs are written only after all requested repositories finish; the command replaces the prior output CSVs upon successful completion.
+
+```powershell
+python -m changeimpact.cli mine --repositories flask requests click fastapi httpx rich pydantic pytest --max-commits 625
+python -m changeimpact.cli readiness
+```
+
+The readiness output includes a chronological split manifest. Pydantic and Pytest are reserved for unseen-repository evaluation. See [dataset report](docs/dataset_report.md) for current measured coverage and limitations.
+
 Build a historical graph through a commit, or a leakage-safe feature graph for a target commit:
 
 ```powershell
@@ -85,6 +94,7 @@ The resolver supports root and `src/` layouts, absolute/from/relative imports an
 | --- | --- |
 | repository | Supported repository key |
 | commit_hash | Full Git SHA |
+| parent_hashes | JSON list of parent commit SHAs |
 | timestamp | UTC ISO-8601 author timestamp |
 | commit_message | Commit subject/body normalized to one line |
 | changed_files | JSON list of changed paths |

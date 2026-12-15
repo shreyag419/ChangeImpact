@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import logging
+import hashlib
+import json
+import os
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -58,13 +62,27 @@ def _is_binary(diff) -> bool:
         return False
 
 
-def mine_repository(repository_name: str, repository_path: Path, config: MiningConfig, max_commits: int | None = None) -> tuple[list[dict], list[dict]]:
+def mine_repository(repository_name: str, repository_path: Path, config: MiningConfig, max_commits: int | None = None, cache_dir: Path | None = None) -> tuple[list[dict], list[dict]]:
     """Extract raw commit/file records in oldest-to-newest order from one repository."""
     repo = Repo(repository_path)
     commits = list(repo.iter_commits("HEAD", max_count=max_commits))
     commit_rows: list[dict] = []
     file_rows: list[dict] = []
+    fingerprint = hashlib.sha256(json.dumps({"schema": 1, "config": asdict(config)}, sort_keys=True).encode()).hexdigest()
+    cache_root = cache_dir / repository_name / fingerprint if cache_dir else None
+    if cache_root:
+        cache_root.mkdir(parents=True, exist_ok=True)
     for commit in tqdm(reversed(commits), total=len(commits), desc=f"Mining {repository_name}", unit="commit"):
+        cache_file = cache_root / f"{commit.hexsha}.json" if cache_root else None
+        if cache_file and cache_file.is_file():
+            try:
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                if cached["schema"] == 1 and cached["commit"]["commit_hash"] == commit.hexsha and cached["commit"]["repository"] == repository_name:
+                    commit_rows.append(cached["commit"])
+                    file_rows.extend(cached["files"])
+                    continue
+            except (ValueError, KeyError, OSError, TypeError):
+                LOGGER.warning("Ignoring invalid cache entry %s", cache_file)
         parent = commit.parents[0] if commit.parents else None
         # Git's -M switch is required for reliable rename status rather than
         # representing a move as an unrelated deletion and addition.
@@ -102,5 +120,9 @@ def mine_repository(repository_name: str, repository_path: Path, config: MiningC
             change["excluded"] = bool(reasons)
             change["exclusion_reasons"] = reasons
             file_rows.append(change)
+        if cache_file:
+            temporary = cache_file.with_suffix(f".{os.getpid()}.tmp")
+            temporary.write_text(json.dumps({"schema": 1, "commit": commit_rows[-1], "files": changes}), encoding="utf-8")
+            os.replace(temporary, cache_file)
     LOGGER.info("Mined %d commits and %d file changes from %s", len(commit_rows), len(file_rows), repository_name)
     return commit_rows, file_rows

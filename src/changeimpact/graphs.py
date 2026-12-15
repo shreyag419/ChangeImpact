@@ -12,6 +12,12 @@ import pandas as pd
 from git import Repo
 
 
+def restrict_to_ancestry(repo: Repo, snapshot: str, changes: pd.DataFrame) -> pd.DataFrame:
+    """Keep only commits reachable from the exact snapshot, irrespective of clock skew."""
+    ancestors = {commit.hexsha for commit in repo.iter_commits(snapshot)}
+    return changes.loc[changes["commit_hash"].isin(ancestors)].copy()
+
+
 def resolve_snapshot(repo: Repo, cutoff_commit: str | None = None, cutoff_date: str | None = None, prediction_commit: str | None = None) -> tuple[str, str | None]:
     """Choose immutable snapshot; prediction commits use their first parent."""
     if prediction_commit:

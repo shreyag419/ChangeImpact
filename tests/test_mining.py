@@ -44,3 +44,15 @@ def test_mining_classifies_changes_and_writes_raw_and_filtered(tmp_path):
     write_datasets(commit_frame, file_frame, tmp_path / "output")
     assert (tmp_path / "output/raw/commit_history.csv").exists()
     assert (tmp_path / "output/filtered/file_changes.csv").exists()
+
+
+def test_cached_extraction_matches_uncached_and_recovers_corruption(tmp_path):
+    repo = Repo.init(tmp_path / "cache_repo")
+    _commit(repo, "a.py", "a = 1\n", "one")
+    path = Path(repo.working_tree_dir)
+    cache = tmp_path / "cache"
+    expected = mine_repository("sample", path, MiningConfig(), cache_dir=cache)
+    assert mine_repository("sample", path, MiningConfig(), cache_dir=cache) == expected
+    entry = next(cache.rglob("*.json"))
+    entry.write_text("invalid", encoding="utf-8")
+    assert mine_repository("sample", path, MiningConfig(), cache_dir=cache) == expected
